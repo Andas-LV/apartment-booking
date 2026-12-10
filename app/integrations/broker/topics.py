@@ -1,0 +1,5 @@
+BOOKING_CREATED = "booking.created"
+BOOKING_CONFIRMED = "booking.confirmed"
+BOOKING_CANCELLED = "booking.cancelled"
+
+ALL = [BOOKING_CREATED, BOOKING_CONFIRMED, BOOKING_CANCELLED]

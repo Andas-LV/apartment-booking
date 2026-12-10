@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: booking-worker}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: booking-worker}}
+  template:
+    metadata: {labels: {app: booking-worker}}
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/booking:latest
+          command: ["python", "-m", "app.workers.runner"]
+          envFrom: [{secretRef: {name: booking-secrets}}]

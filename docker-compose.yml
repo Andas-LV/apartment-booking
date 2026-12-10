@@ -1,0 +1,106 @@
+# Локальный стенд: настоящие PostgreSQL, Redis, RabbitMQ + приложение.
+#   docker compose up -d --build
+# Платежи, StayHub, SES и SQS остаются заглушками (APP_MODE=mock).
+x-app: &app
+  build: .
+  image: apartment-booking:local
+  environment: &env
+    APP_MODE: mock
+    DATABASE_URL: postgresql+asyncpg://app:app@postgres:5432/booking
+    REDIS_URL: redis://redis:6379/0
+    BROKER: rabbitmq
+    RABBITMQ_URL: amqp://app:app@rabbitmq:5672/
+    STORAGE_PROVIDER: ${STORAGE_PROVIDER:-aws}
+    S3_BUCKET: ${S3_BUCKET:-apartments-media}
+    S3_PREFIX: ${S3_PREFIX:-}
+    R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-demo-account}
+    R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+    R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+    JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-32-characters!}
+    WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+    LOG_JSON: "true"
+    SENTRY_DSN: ${SENTRY_DSN:-}
+    SENTRY_ENVIRONMENT: local-docker
+  restart: unless-stopped
+
+x-after-migrate: &after-migrate
+  migrate: {condition: service_completed_successfully}
+  redis: {condition: service_healthy}
+  rabbitmq: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: booking}
+    ports: ["127.0.0.1:5433:5432"]  # 5432 часто занят локальным PostgreSQL
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U app -d booking"], interval: 3s, retries: 20}
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    ports: ["127.0.0.1:6380:6379"]  # 6379 занят другим Redis (WSL)
+    volumes: [redisdata:/data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20}
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment: {RABBITMQ_DEFAULT_USER: app, RABBITMQ_DEFAULT_PASS: app}
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+    healthcheck: {test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"], interval: 5s, retries: 30}
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: alembic upgrade head
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    <<: *app
+    environment:
+      <<: *env
+      RUN_WORKERS: "false"  # фоновая работа в отдельном контейнере worker
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: *after-migrate
+
+  worker:  # outbox relay, консьюмеры RabbitMQ, планировщик
+    <<: *app
+    command: python -m app.workers.runner
+    depends_on: *after-migrate
+
+  celery:  # тяжёлые задачи (отчёты); получает их только при настоящем R2
+    <<: *app
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
+    depends_on: *after-migrate
+
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports: ["127.0.0.1:3001:3000"]  # 3000 часто занят фронтендом
+    volumes: ["./deploy/grafana/datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro"]
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["127.0.0.1:8080:80"]
+    volumes: ["./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [api]
+
+  kafka:  # альтернатива RabbitMQ, по умолчанию не запускается
+    image: apache/kafka:3.9.0
+    profiles: [kafka]
+
+volumes:
+  pgdata:
+  redisdata:
+  rabbitdata:

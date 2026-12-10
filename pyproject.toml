@@ -1,0 +1,49 @@
+# package.json в мире Python
+[project]
+name = "apartment-booking"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi", "uvicorn[standard]", "pydantic[email]", "pydantic-settings", "python-multipart",
+    "sqlalchemy[asyncio]", "alembic", "asyncpg",
+    "redis", "fakeredis[lua]",
+    "aiokafka", "aio-pika", "celery",
+    "structlog", "sentry-sdk[fastapi]",
+    "opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http",
+    "opentelemetry-instrumentation-fastapi", "opentelemetry-instrumentation-httpx",
+    "boto3", "moto[s3,sqs,ses,secretsmanager]",
+    "httpx", "pyjwt", "bcrypt", "prometheus-client",
+]
+
+[project.optional-dependencies]
+local = ["pgserver"]  # встроенный PostgreSQL, в production-образ не попадает
+dev = ["pytest", "pytest-asyncio", "pytest-cov", "ruff", "mypy", "pre-commit"]
+load = ["locust"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+ignore = ["B008"]  # Depends(...) в аргументах — норма для FastAPI
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*" = ["E501"]
+"tests/conftest.py" = ["E402"]  # автогенерация
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
