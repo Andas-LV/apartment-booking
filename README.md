@@ -1,5 +1,7 @@
 # Apartment Booking
 
+![ci](https://github.com/Andas-LV/apartment-booking/actions/workflows/ci.yml/badge.svg)
+
 Учебный backend бронирования квартир: FastAPI, PostgreSQL, SQLAlchemy ORM, Redis,
 Kafka или RabbitMQ, Celery, AWS, Cloudflare.
 
@@ -66,7 +68,8 @@ Swagger: http://127.0.0.1:8000/docs
 | Платёжка | `app/mocks/payment_api.py` | HTTP |
 | OpenStreetMap | **настоящий** открытый API, только по ручному вызову: `POST /api/v1/admin/sync/osm?city=Алматы` | он же |
 
-`APP_MODE=real`, Docker, Kubernetes, CI и Terraform написаны для структуры и **не запускались**.
+Docker Compose и CI проверены. `APP_MODE=real`, Kubernetes и Terraform написаны для структуры
+и **не запускались**.
 
 ## Инструменты
 
